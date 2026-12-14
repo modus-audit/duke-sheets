@@ -74,7 +74,7 @@ index f534b1a..b7d6eb9 100644
    }
  }
 diff --git a/bindings/wasm/Cargo.lock b/bindings/wasm/Cargo.lock
-index fbc4e1c..be38378 100644
+index fbc4e1c..3d80d34 100644
 --- a/bindings/wasm/Cargo.lock
 +++ b/bindings/wasm/Cargo.lock
 @@ -296,25 +296,6 @@ dependencies = [
@@ -116,7 +116,7 @@ index fbc4e1c..be38378 100644
  [[package]]
  name = "duke-sheets-wasm"
 -version = "0.1.23"
-+version = "0.1.23-modus.5"
++version = "0.1.23-modus.6"
  dependencies = [
   "chrono",
   "duke-sheets",
@@ -161,14 +161,14 @@ index fbc4e1c..be38378 100644
  name = "rc4"
  version = "0.2.0"
 diff --git a/bindings/wasm/Cargo.toml b/bindings/wasm/Cargo.toml
-index 41a982f..536a769 100644
+index 41a982f..422215d 100644
 --- a/bindings/wasm/Cargo.toml
 +++ b/bindings/wasm/Cargo.toml
 @@ -1,6 +1,6 @@
  [package]
  name = "duke-sheets-wasm"
 -version = "0.1.23"
-+version = "0.1.23-modus.5"
++version = "0.1.23-modus.6"
  edition = "2021"
  description = "WebAssembly bindings for duke-sheets - high-performance Excel library"
  license = "MIT"
@@ -361,6 +361,58 @@ index 515b5a7..c091a1f 100644
  /// FORMULATEXT requires special handling: it needs the raw cell reference
  /// expression to look up the formula text, not the evaluated cell value.
  fn evaluate_formulatext(
+diff --git a/crates/duke-sheets-xlsx/src/styles.rs b/crates/duke-sheets-xlsx/src/styles.rs
+index 714238a..b305796 100644
+--- a/crates/duke-sheets-xlsx/src/styles.rs
++++ b/crates/duke-sheets-xlsx/src/styles.rs
+@@ -1477,6 +1477,10 @@ pub(crate) fn read_styles_xml<R: Read>(reader: R) -> XlsxResult<ParsedStyles> {
+             },
+ 
+             Ok(Event::Empty(e)) => match e.name().local_name().as_ref() {
++                b"border" if !in_dxf => {
++                    // Empty borders still occupy an index in the shared border table.
++                    borders.push(BorderStyle::default());
++                }
+                 b"numFmt" => {
+                     let mut id: Option<u32> = None;
+                     let mut code: Option<String> = None;
+diff --git a/crates/duke-sheets-xlsx/tests/empty_border.rs b/crates/duke-sheets-xlsx/tests/empty_border.rs
+new file mode 100644
+index 0000000..659067a
+--- /dev/null
++++ b/crates/duke-sheets-xlsx/tests/empty_border.rs
+@@ -0,0 +1,27 @@
++use std::io::Cursor;
++
++use duke_sheets_core::style::BorderLineStyle;
++use duke_sheets_xlsx::XlsxReader;
++
++#[test]
++fn self_closing_empty_border_preserves_cell_border_indexes() {
++    // Openpyxl writes A1's cleared border as <border/>, immediately before
++    // the total border used by A2 and the medium bottom border used by A3.
++    let workbook = XlsxReader::read(Cursor::new(include_bytes!("fixtures/empty-border.xlsx")))
++        .expect("read workbook with cleared and total borders");
++    let sheet = workbook.worksheet(0).unwrap();
++    let ordinary = &sheet.cell_style_at(0, 0).unwrap().border;
++    assert!(ordinary.top.is_none());
++    assert!(ordinary.bottom.is_none());
++    let total = &sheet.cell_style_at(1, 0).unwrap().border;
++    assert_eq!(total.top.as_ref().unwrap().style, BorderLineStyle::Thin);
++    assert_eq!(
++        total.bottom.as_ref().unwrap().style,
++        BorderLineStyle::Double
++    );
++    let following = &sheet.cell_style_at(2, 0).unwrap().border;
++    assert_eq!(
++        following.bottom.as_ref().unwrap().style,
++        BorderLineStyle::Medium
++    );
++}
+diff --git a/crates/duke-sheets-xlsx/tests/fixtures/empty-border.xlsx b/crates/duke-sheets-xlsx/tests/fixtures/empty-border.xlsx
+new file mode 100644
+index 0000000..562c23b
+Binary files /dev/null and b/crates/duke-sheets-xlsx/tests/fixtures/empty-border.xlsx differ
 diff --git a/crates/duke-sheets/examples/profile_calc.rs b/crates/duke-sheets/examples/profile_calc.rs
 index d2d0950..02b68e0 100644
 --- a/crates/duke-sheets/examples/profile_calc.rs
