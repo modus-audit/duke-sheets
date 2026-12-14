@@ -1477,6 +1477,10 @@ pub(crate) fn read_styles_xml<R: Read>(reader: R) -> XlsxResult<ParsedStyles> {
             },
 
             Ok(Event::Empty(e)) => match e.name().local_name().as_ref() {
+                b"border" if !in_dxf => {
+                    // Empty borders still occupy an index in the shared border table.
+                    borders.push(BorderStyle::default());
+                }
                 b"numFmt" => {
                     let mut id: Option<u32> = None;
                     let mut code: Option<String> = None;
