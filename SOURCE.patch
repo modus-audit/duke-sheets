@@ -1,10 +1,14 @@
 diff --git a/MODUS_PATCHES.md b/MODUS_PATCHES.md
 new file mode 100644
-index 0000000..fb9573e
+index 0000000..72af4ae
 --- /dev/null
 +++ b/MODUS_PATCHES.md
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,25 @@
 +# Modus viewer engine
++
++## Negative-digit rounding precision (.7)
++
++`ROUNDDOWN`, `ROUND`, `ROUNDUP`, and `TRUNC` now scale negative `num_digits` by dividing by a positive power of ten and multiplying back (`round_scaled`), avoiding reciprocal floating-point error (e.g. `60.0 / 1e-5 == 5999999.999999999`) that caused dependent `ROUNDDOWN` chains to drop an extra multiple.
 +
 +## Lazy IF evaluation (.5)
 +
@@ -74,7 +78,7 @@ index f534b1a..b7d6eb9 100644
    }
  }
 diff --git a/bindings/wasm/Cargo.lock b/bindings/wasm/Cargo.lock
-index fbc4e1c..3d80d34 100644
+index fbc4e1c..3aab6a8 100644
 --- a/bindings/wasm/Cargo.lock
 +++ b/bindings/wasm/Cargo.lock
 @@ -296,25 +296,6 @@ dependencies = [
@@ -116,7 +120,7 @@ index fbc4e1c..3d80d34 100644
  [[package]]
  name = "duke-sheets-wasm"
 -version = "0.1.23"
-+version = "0.1.23-modus.6"
++version = "0.1.23-modus.7"
  dependencies = [
   "chrono",
   "duke-sheets",
@@ -161,14 +165,14 @@ index fbc4e1c..3d80d34 100644
  name = "rc4"
  version = "0.2.0"
 diff --git a/bindings/wasm/Cargo.toml b/bindings/wasm/Cargo.toml
-index 41a982f..422215d 100644
+index 41a982f..6564b8c 100644
 --- a/bindings/wasm/Cargo.toml
 +++ b/bindings/wasm/Cargo.toml
 @@ -1,6 +1,6 @@
  [package]
  name = "duke-sheets-wasm"
 -version = "0.1.23"
-+version = "0.1.23-modus.6"
++version = "0.1.23-modus.7"
  edition = "2021"
  description = "WebAssembly bindings for duke-sheets - high-performance Excel library"
  license = "MIT"
@@ -207,6 +211,42 @@ index 0000000..a642b29
 +}).trim();
 +writeFileSync(packagePath, `${JSON.stringify(metadata, null, 2)}\n`);
 +copyFileSync(new URL("../../LICENSE", import.meta.url), new URL("LICENSE", packageDirectory));
+diff --git a/bindings/wasm/tests/wasm.rs b/bindings/wasm/tests/wasm.rs
+index 28ea3c5..1d77232 100644
+--- a/bindings/wasm/tests/wasm.rs
++++ b/bindings/wasm/tests/wasm.rs
+@@ -382,6 +382,31 @@ fn test_formula_nested() {
+     );
+ }
+ 
++#[wasm_bindgen_test]
++fn test_formula_rounddown_negative_digits_chain() {
++    let wb = Workbook::new();
++    let sheet = wb.get_sheet(0).unwrap();
++
++    sheet
++        .set_cell("A1", JsValue::from_f64(346472694.0))
++        .unwrap();
++    sheet.set_cell("A2", JsValue::from_f64(0.0175)).unwrap();
++    sheet.set_cell("A3", JsValue::from_f64(0.75)).unwrap();
++    sheet.set_formula("B1", "=ROUNDDOWN(A1*A2,-5)").unwrap();
++    sheet.set_formula("B2", "=ROUNDDOWN(B1*A3,-5)").unwrap();
++
++    wb.calculate(None).unwrap();
++
++    assert_eq!(
++        sheet.get_calculated_value("B1").unwrap().as_number(),
++        Some(6000000.0)
++    );
++    assert_eq!(
++        sheet.get_calculated_value("B2").unwrap().as_number(),
++        Some(4500000.0)
++    );
++}
++
+ // Calculation Tests
+ 
+ #[wasm_bindgen_test]
 diff --git a/crates/duke-sheets-core/src/cell/view.rs b/crates/duke-sheets-core/src/cell/view.rs
 index f6f8d09..4627c96 100644
 --- a/crates/duke-sheets-core/src/cell/view.rs
@@ -361,6 +401,165 @@ index 515b5a7..c091a1f 100644
  /// FORMULATEXT requires special handling: it needs the raw cell reference
  /// expression to look up the formula text, not the evaluated cell value.
  fn evaluate_formulatext(
+diff --git a/crates/duke-sheets-formula/src/functions/math.rs b/crates/duke-sheets-formula/src/functions/math.rs
+index 655f5dd..6e64a0b 100644
+--- a/crates/duke-sheets-formula/src/functions/math.rs
++++ b/crates/duke-sheets-formula/src/functions/math.rs
+@@ -192,6 +192,23 @@ pub fn fn_abs(args: &[FormulaValue], _ctx: &EvaluationContext) -> FormulaResult<
+     }
+ }
+ 
++/// Scale `number` by `10^num_digits`, apply `round_fn`, and scale back.
++/// For negative `num_digits`, divides by a positive power of ten and multiplies
++/// back to avoid reciprocal rounding error (e.g. `60.0 / 1e-5 == 5999999.999999999`).
++fn round_scaled(number: f64, num_digits: i32, round_fn: impl FnOnce(f64) -> f64) -> f64 {
++    if num_digits < 0 {
++        let divisor = 10_f64.powi(num_digits.saturating_neg());
++        if divisor.is_infinite() {
++            0.0
++        } else {
++            round_fn(number / divisor) * divisor
++        }
++    } else {
++        let multiplier = 10_f64.powi(num_digits);
++        round_fn(number * multiplier) / multiplier
++    }
++}
++
+ /// ROUND(number, [num_digits]) - Rounds a number to a specified number of digits
+ /// Uses "round half away from zero" mode (standard Excel/LibreOffice rounding)
+ /// Reference: LibreOffice ScInterpreter::ScRound with rtl_math_RoundingMode_Corrected
+@@ -210,18 +227,16 @@ pub fn fn_round(args: &[FormulaValue], _ctx: &EvaluationContext) -> FormulaResul
+         _ => return Ok(FormulaValue::Error(CellError::Value)),
+     };
+ 
+-    // Handle rounding with the multiplier approach
+-    // For negative digits, we round to the left of the decimal point
+-    let multiplier = 10_f64.powi(num_digits);
+-
+     // Use "round half away from zero" - the standard Excel behavior
+     // For positive numbers: round(2.5) = 3, round(2.4) = 2
+     // For negative numbers: round(-2.5) = -3, round(-2.4) = -2
+-    let result = if number >= 0.0 {
+-        (number * multiplier + 0.5).floor() / multiplier
+-    } else {
+-        (number * multiplier - 0.5).ceil() / multiplier
+-    };
++    let result = round_scaled(number, num_digits, |x| {
++        if x >= 0.0 {
++            (x + 0.5).floor()
++        } else {
++            (x - 0.5).ceil()
++        }
++    });
+ 
+     Ok(FormulaValue::Number(result))
+ }
+@@ -299,8 +314,7 @@ pub fn fn_trunc(args: &[FormulaValue], _ctx: &EvaluationContext) -> FormulaResul
+         _ => return Ok(FormulaValue::Error(CellError::Value)),
+     };
+ 
+-    let multiplier = 10_f64.powi(num_digits);
+-    let result = (number * multiplier).trunc() / multiplier;
++    let result = round_scaled(number, num_digits, f64::trunc);
+     Ok(FormulaValue::Number(result))
+ }
+ 
+@@ -611,14 +625,14 @@ pub fn fn_roundup(args: &[FormulaValue], _ctx: &EvaluationContext) -> FormulaRes
+         _ => return Ok(FormulaValue::Error(CellError::Value)),
+     };
+ 
+-    let multiplier = 10_f64.powi(num_digits);
+-
+     // Round away from zero
+-    let result = if number >= 0.0 {
+-        (number * multiplier).ceil() / multiplier
+-    } else {
+-        (number * multiplier).floor() / multiplier
+-    };
++    let result = round_scaled(number, num_digits, |x| {
++        if x >= 0.0 {
++            x.ceil()
++        } else {
++            x.floor()
++        }
++    });
+ 
+     Ok(FormulaValue::Number(result))
+ }
+@@ -643,10 +657,7 @@ pub fn fn_rounddown(
+         _ => return Ok(FormulaValue::Error(CellError::Value)),
+     };
+ 
+-    let multiplier = 10_f64.powi(num_digits);
+-
+-    // Round toward zero (truncate)
+-    let result = (number * multiplier).trunc() / multiplier;
++    let result = round_scaled(number, num_digits, f64::trunc);
+ 
+     Ok(FormulaValue::Number(result))
+ }
+@@ -1341,6 +1352,60 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn test_rounddown_negative_digits_precision() {
++        let ctx = EvaluationContext::simple();
++        let below_boundary = f64::from_bits(4500000.0_f64.to_bits() - 1);
++        for (number, digits, expected) in [
++            (6063272.145, -5.0, 6000000.0),
++            (-6063272.145, -5.0, -6000000.0),
++            (4500000.0, -5.0, 4500000.0),
++            (-4500000.0, -5.0, -4500000.0),
++            (below_boundary, -5.0, 4400000.0),
++            (-below_boundary, -5.0, -4400000.0),
++            (99.999999, -2.0, 0.0),
++            (-99.999999, -2.0, 0.0),
++            (f64::MAX, -309.0, 0.0),
++            (1.0, i32::MIN as f64, 0.0),
++        ] {
++            let actual = fn_rounddown(
++                &[FormulaValue::Number(number), FormulaValue::Number(digits)],
++                &ctx,
++            )
++            .unwrap();
++            assert_eq!(
++                actual,
++                FormulaValue::Number(expected),
++                "ROUNDDOWN({number}, {digits})"
++            );
++        }
++        // Related rounding functions share round_scaled and must also return exact multiples.
++        assert_eq!(
++            fn_round(&[FormulaValue::Number(6040000.0), FormulaValue::Number(-5.0)], &ctx).unwrap(),
++            FormulaValue::Number(6000000.0)
++        );
++        assert_eq!(
++            fn_round(&[FormulaValue::Number(-6040000.0), FormulaValue::Number(-5.0)], &ctx).unwrap(),
++            FormulaValue::Number(-6000000.0)
++        );
++        assert_eq!(
++            fn_roundup(&[FormulaValue::Number(5950000.0), FormulaValue::Number(-5.0)], &ctx).unwrap(),
++            FormulaValue::Number(6000000.0)
++        );
++        assert_eq!(
++            fn_roundup(&[FormulaValue::Number(-5950000.0), FormulaValue::Number(-5.0)], &ctx).unwrap(),
++            FormulaValue::Number(-6000000.0)
++        );
++        assert_eq!(
++            fn_trunc(&[FormulaValue::Number(6063272.145), FormulaValue::Number(-5.0)], &ctx).unwrap(),
++            FormulaValue::Number(6000000.0)
++        );
++        assert_eq!(
++            fn_trunc(&[FormulaValue::Number(-6063272.145), FormulaValue::Number(-5.0)], &ctx).unwrap(),
++            FormulaValue::Number(-6000000.0)
++        );
++    }
++
+     #[test]
+     fn test_trunc_docs() {
+         let ctx = EvaluationContext::simple();
 diff --git a/crates/duke-sheets-xlsx/src/styles.rs b/crates/duke-sheets-xlsx/src/styles.rs
 index 714238a..b305796 100644
 --- a/crates/duke-sheets-xlsx/src/styles.rs
@@ -427,7 +626,7 @@ index d2d0950..02b68e0 100644
                      self.extract_refs_from_expr(arg, current_sheet, refs);
                  }
 diff --git a/crates/duke-sheets/tests/formula_evaluation.rs b/crates/duke-sheets/tests/formula_evaluation.rs
-index 518180e..740c6e1 100644
+index 518180e..163c761 100644
 --- a/crates/duke-sheets/tests/formula_evaluation.rs
 +++ b/crates/duke-sheets/tests/formula_evaluation.rs
 @@ -48,6 +48,78 @@ fn test_evaluate_if() {
@@ -617,7 +816,7 @@ index 518180e..740c6e1 100644
  
      wb.calculate().unwrap();
  
-@@ -308,9 +472,9 @@ fn test_loaded_parity_cells_recalculate() {
+@@ -308,9 +472,30 @@ fn test_loaded_parity_cells_recalculate() {
      wb.calculate().unwrap();
  
      let tests_sheet = wb.worksheet(tests_sheet_idx).unwrap();
@@ -629,6 +828,27 @@ index 518180e..740c6e1 100644
 +        CellValue::Error(CellError::Num)
      );
 -    assert_eq!(tests_sheet.get_value_at(456, 2), CellValue::Error(CellError::Num));
++}
++
++#[test]
++fn test_rounddown_negative_digits_chain() {
++    let mut wb = Workbook::new();
++    let sheet = wb.worksheet_mut(0).unwrap();
++    sheet.set_cell_value("A1", 346472694.0).unwrap();
++    sheet.set_cell_value("A2", 0.0175).unwrap();
++    sheet.set_cell_value("A3", 0.75).unwrap();
++    sheet
++        .set_cell_formula("B1", "=ROUNDDOWN(A1*A2,-5)")
++        .unwrap();
++    sheet
++        .set_cell_formula("B2", "=ROUNDDOWN(B1*A3,-5)")
++        .unwrap();
++
++    wb.calculate().unwrap();
++
++    let sheet = wb.worksheet(0).unwrap();
++    assert_eq!(sheet.get_value("B1").unwrap().as_number(), Some(6000000.0));
++    assert_eq!(sheet.get_value("B2").unwrap().as_number(), Some(4500000.0));
  }
 diff --git a/crates/ssfmt/src/builtin_formats.rs b/crates/ssfmt/src/builtin_formats.rs
 index 263f22f..63f5b0c 100644
