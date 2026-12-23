@@ -483,7 +483,7 @@ dependencies = [
 
 [[package]]
 name = "duke-sheets-wasm"
-version = "0.1.23-modus.6"
+version = "0.1.23-modus.7"
 dependencies = [
  "chrono",
  "duke-sheets",

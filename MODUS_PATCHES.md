@@ -1,5 +1,9 @@
 # Modus viewer engine
 
+## Negative-digit rounding precision (.7)
+
+`ROUNDDOWN`, `ROUND`, `ROUNDUP`, and `TRUNC` now scale negative `num_digits` by dividing by a positive power of ten and multiplying back (`round_scaled`), avoiding reciprocal floating-point error (e.g. `60.0 / 1e-5 == 5999999.999999999`) that caused dependent `ROUNDDOWN` chains to drop an extra multiple.
+
 ## Lazy IF evaluation (.5)
 
 IF evaluates its condition and only the selected branch. Blank template rows no longer fail on text arithmetic in an unused branch; errors in selected branches still propagate. Workbook regression coverage includes blank formula results and populated rows.
