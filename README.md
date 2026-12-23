@@ -174,61 +174,61 @@ fn main() -> Result<()> {
 <!-- BENCHMARKS:START -->
 ### Benchmarks
 
-> Last updated: 2026-11-03 &middot; commit [`d50986b`](../../commit/d50986b)
+> Last updated: 2026-12-23 &middot; commit [`f05cd4b`](../../commit/f05cd4b)
 >
 > `cargo bench --features full -p duke-sheets`
 
 | Group | Case | Library | Time |
 |-------|------|---------|------|
-| xlsx_read/100_cells | - | calamine | 99.4 µs |
-| xlsx_read/100_cells | - | duke-sheets | 200.6 µs |
-| xlsx_read/100_cells | - | umya-spreadsheet | 334.3 µs |
-| xlsx_read/10k_cells | - | calamine | 5.512 ms |
-| xlsx_read/10k_cells | - | duke-sheets | 9.805 ms |
-| xlsx_read/10k_cells | - | umya-spreadsheet | 15.18 ms |
-| xlsx_read/1k_cells | - | calamine | 593.7 µs |
-| xlsx_read/1k_cells | - | duke-sheets | 1.083 ms |
-| xlsx_read/1k_cells | - | umya-spreadsheet | 1.58 ms |
-| xlsx_write_serialize/100_cells | - | duke-sheets | 389.7 µs |
-| xlsx_write_serialize/100_cells | - | umya-spreadsheet | 469.9 µs |
-| xlsx_write_serialize/10k_cells | - | duke-sheets | 19.04 ms |
-| xlsx_write_serialize/10k_cells | - | umya-spreadsheet | 16.29 ms |
-| xlsx_write_serialize/1k_cells | - | duke-sheets | 1.881 ms |
-| xlsx_write_serialize/1k_cells | - | umya-spreadsheet | 1.746 ms |
-| xlsx_write_full/100_cells | - | duke-sheets | 411.3 µs |
-| xlsx_write_full/100_cells | - | rust_xlsxwriter | 437.4 µs |
-| xlsx_write_full/100_cells | - | umya-spreadsheet | 597.6 µs |
-| xlsx_write_full/10k_cells | - | duke-sheets | 19.87 ms |
-| xlsx_write_full/10k_cells | - | rust_xlsxwriter | 12.47 ms |
-| xlsx_write_full/10k_cells | - | umya-spreadsheet | 22.98 ms |
-| xlsx_write_full/1k_cells | - | duke-sheets | 1.984 ms |
-| xlsx_write_full/1k_cells | - | rust_xlsxwriter | 1.396 ms |
-| xlsx_write_full/1k_cells | - | umya-spreadsheet | 2.376 ms |
-| csv_read/100_cells | - | duke-sheets | 30.58 µs |
-| csv_read/10k_cells | - | duke-sheets | 1.009 ms |
-| csv_read/1k_cells | - | duke-sheets | 126.5 µs |
-| csv_write/100_cells | - | duke-sheets | 9.713 µs |
-| csv_write/10k_cells | - | duke-sheets | 1.055 ms |
-| csv_write/1k_cells | - | duke-sheets | 95.84 µs |
-| formula_parse/complex | - | - | 13.66 µs |
-| formula_parse/medium | - | - | 6.612 µs |
-| formula_parse/simple | - | - | 1.757 µs |
-| formula_parse/throughput_1000 | - | - | 691.4 µs |
-| calculation/linear_chain | 100 | - | 74.74 µs |
-| calculation/linear_chain | 500 | - | 390.9 µs |
-| calculation/linear_chain | 1000 | - | 785.4 µs |
-| calculation/fan_out | 26 | - | 67.65 µs |
-| calculation/fan_out | 52 | - | 149.2 µs |
-| calculation/fan_out | 100 | - | 324.7 µs |
-| calculation/fan_out | 200 | - | 821 µs |
-| calculation/cross_sheet | 100 | - | 113.9 µs |
-| calculation/cross_sheet | 500 | - | 507 µs |
-| calculation/cross_sheet | 1000 | - | 1.003 ms |
-| calculation/cross_sheet | 5000 | - | 5.22 ms |
-| calculation/mixed | 100 | - | 166 µs |
-| calculation/mixed | 500 | - | 720 µs |
-| calculation/mixed | 1000 | - | 1.451 ms |
-| calculation/repeated_lookups | - | repeated_lookups | 310.8 ms |
+| xlsx_read/100_cells | - | calamine | 100.2 µs |
+| xlsx_read/100_cells | - | duke-sheets | 203 µs |
+| xlsx_read/100_cells | - | umya-spreadsheet | 315.8 µs |
+| xlsx_read/10k_cells | - | calamine | 5.527 ms |
+| xlsx_read/10k_cells | - | duke-sheets | 9.963 ms |
+| xlsx_read/10k_cells | - | umya-spreadsheet | 14.06 ms |
+| xlsx_read/1k_cells | - | calamine | 584.7 µs |
+| xlsx_read/1k_cells | - | duke-sheets | 1.117 ms |
+| xlsx_read/1k_cells | - | umya-spreadsheet | 1.597 ms |
+| xlsx_write_serialize/100_cells | - | duke-sheets | 383.4 µs |
+| xlsx_write_serialize/100_cells | - | umya-spreadsheet | 454.3 µs |
+| xlsx_write_serialize/10k_cells | - | duke-sheets | 20.76 ms |
+| xlsx_write_serialize/10k_cells | - | umya-spreadsheet | 18.03 ms |
+| xlsx_write_serialize/1k_cells | - | duke-sheets | 1.933 ms |
+| xlsx_write_serialize/1k_cells | - | umya-spreadsheet | 1.855 ms |
+| xlsx_write_full/100_cells | - | duke-sheets | 399 µs |
+| xlsx_write_full/100_cells | - | rust_xlsxwriter | 442.6 µs |
+| xlsx_write_full/100_cells | - | umya-spreadsheet | 570.8 µs |
+| xlsx_write_full/10k_cells | - | duke-sheets | 21.53 ms |
+| xlsx_write_full/10k_cells | - | rust_xlsxwriter | 15 ms |
+| xlsx_write_full/10k_cells | - | umya-spreadsheet | 23.88 ms |
+| xlsx_write_full/1k_cells | - | duke-sheets | 2.148 ms |
+| xlsx_write_full/1k_cells | - | rust_xlsxwriter | 1.582 ms |
+| xlsx_write_full/1k_cells | - | umya-spreadsheet | 2.436 ms |
+| csv_read/100_cells | - | duke-sheets | 35.35 µs |
+| csv_read/10k_cells | - | duke-sheets | 991 µs |
+| csv_read/1k_cells | - | duke-sheets | 130 µs |
+| csv_write/100_cells | - | duke-sheets | 9.076 µs |
+| csv_write/10k_cells | - | duke-sheets | 1.155 ms |
+| csv_write/1k_cells | - | duke-sheets | 91.9 µs |
+| formula_parse/complex | - | - | 14.5 µs |
+| formula_parse/medium | - | - | 7.137 µs |
+| formula_parse/simple | - | - | 2.018 µs |
+| formula_parse/throughput_1000 | - | - | 766.8 µs |
+| calculation/linear_chain | 100 | - | 73.94 µs |
+| calculation/linear_chain | 500 | - | 374.4 µs |
+| calculation/linear_chain | 1000 | - | 771.1 µs |
+| calculation/fan_out | 26 | - | 62.67 µs |
+| calculation/fan_out | 52 | - | 147.2 µs |
+| calculation/fan_out | 100 | - | 330.8 µs |
+| calculation/fan_out | 200 | - | 830.8 µs |
+| calculation/cross_sheet | 100 | - | 101.6 µs |
+| calculation/cross_sheet | 500 | - | 476.9 µs |
+| calculation/cross_sheet | 1000 | - | 958.6 µs |
+| calculation/cross_sheet | 5000 | - | 4.378 ms |
+| calculation/mixed | 100 | - | 152.6 µs |
+| calculation/mixed | 500 | - | 670.3 µs |
+| calculation/mixed | 1000 | - | 1.331 ms |
+| calculation/repeated_lookups | - | repeated_lookups | 243.3 ms |
 <!-- BENCHMARKS:END -->
 
 ## License
