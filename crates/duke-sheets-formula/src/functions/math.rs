@@ -192,20 +192,84 @@ pub fn fn_abs(args: &[FormulaValue], _ctx: &EvaluationContext) -> FormulaResult<
     }
 }
 
+fn is_representable_integer(abs: f64) -> bool {
+    abs < 9_007_199_254_740_992.0 && abs.trunc() == abs
+}
+
+/// Number of fraction bits a finite non-negative value uses. Values with few
+/// fraction bits (0.5, 0.25, ...) are exact and need no approximation.
+fn bits_in_frac_part(abs: f64) -> i32 {
+    if abs == 0.0 {
+        return 0;
+    }
+    let bits = abs.to_bits();
+    let exponent = ((bits >> 52) & 0x7ff) as i32 - 1023;
+    if exponent >= 52 {
+        return 0;
+    }
+    let fraction = bits & ((1u64 << 52) - 1);
+    let least_significant = if fraction == 0 {
+        53
+    } else {
+        fraction.trailing_zeros() as i32 + 1
+    };
+    (53 - least_significant - exponent).max(0)
+}
+
+/// Rounds `value` to 15 significant digits, so binary noise in the 16th and 17th
+/// digits (`32.05 - 2.05 == 29.999999999999996`) cannot cross a rounding boundary.
+/// Excel's rounding functions behave this way.
+/// Reference: LibreOffice rtl::math::approxValue
+fn approx_value(value: f64) -> f64 {
+    const TWO_POW_41: f64 = 2_199_023_255_552.0;
+    let abs = value.abs();
+    if value == 0.0 || !value.is_finite() || abs > TWO_POW_41 {
+        return value;
+    }
+    if is_representable_integer(abs) || bits_in_frac_part(abs) <= 11 {
+        return value;
+    }
+    let exponent = 14 - abs.log10().floor() as i32;
+    let factor = 10_f64.powi(exponent.abs());
+    let scaled = if exponent < 0 {
+        abs / factor
+    } else {
+        abs * factor
+    };
+    if !scaled.is_finite() {
+        return value;
+    }
+    let rounded = scaled.round();
+    let approximated = if exponent < 0 {
+        rounded * factor
+    } else {
+        rounded / factor
+    };
+    if approximated.is_finite() {
+        approximated.copysign(value)
+    } else {
+        value
+    }
+}
+
 /// Scale `number` by `10^num_digits`, apply `round_fn`, and scale back.
 /// For negative `num_digits`, divides by a positive power of ten and multiplies
 /// back to avoid reciprocal rounding error (e.g. `60.0 / 1e-5 == 5999999.999999999`).
+/// The scaled value is taken at 15 significant digits before rounding, so noise
+/// from earlier arithmetic or from the scaling itself (`1.005 * 100 ==
+/// 100.49999999999999`) does not change the result.
+/// Reference: LibreOffice rtl_math_round
 fn round_scaled(number: f64, num_digits: i32, round_fn: impl FnOnce(f64) -> f64) -> f64 {
     if num_digits < 0 {
         let divisor = 10_f64.powi(num_digits.saturating_neg());
         if divisor.is_infinite() {
             0.0
         } else {
-            round_fn(number / divisor) * divisor
+            round_fn(approx_value(number / divisor)) * divisor
         }
     } else {
         let multiplier = 10_f64.powi(num_digits);
-        round_fn(number * multiplier) / multiplier
+        round_fn(approx_value(number * multiplier)) / multiplier
     }
 }
 
@@ -1357,12 +1421,12 @@ mod tests {
         let ctx = EvaluationContext::simple();
         let below_boundary = f64::from_bits(4500000.0_f64.to_bits() - 1);
         for (number, digits, expected) in [
-            (6063272.145, -5.0, 6000000.0),
-            (-6063272.145, -5.0, -6000000.0),
+            (6050000.5, -5.0, 6000000.0),
+            (-6050000.5, -5.0, -6000000.0),
             (4500000.0, -5.0, 4500000.0),
             (-4500000.0, -5.0, -4500000.0),
-            (below_boundary, -5.0, 4400000.0),
-            (-below_boundary, -5.0, -4400000.0),
+            (below_boundary, -5.0, 4500000.0),
+            (-below_boundary, -5.0, -4500000.0),
             (99.999999, -2.0, 0.0),
             (-99.999999, -2.0, 0.0),
             (f64::MAX, -309.0, 0.0),
@@ -1397,13 +1461,43 @@ mod tests {
             FormulaValue::Number(-6000000.0)
         );
         assert_eq!(
-            fn_trunc(&[FormulaValue::Number(6063272.145), FormulaValue::Number(-5.0)], &ctx).unwrap(),
+            fn_trunc(&[FormulaValue::Number(6050000.5), FormulaValue::Number(-5.0)], &ctx).unwrap(),
             FormulaValue::Number(6000000.0)
         );
         assert_eq!(
-            fn_trunc(&[FormulaValue::Number(-6063272.145), FormulaValue::Number(-5.0)], &ctx).unwrap(),
+            fn_trunc(&[FormulaValue::Number(-6050000.5), FormulaValue::Number(-5.0)], &ctx).unwrap(),
             FormulaValue::Number(-6000000.0)
         );
+    }
+
+    #[test]
+    fn test_rounding_ignores_noise_beyond_15_significant_digits() {
+        let ctx = EvaluationContext::simple();
+        type MathFn = fn(&[FormulaValue], &EvaluationContext) -> FormulaResult<FormulaValue>;
+        let cases: [(&str, MathFn, f64, f64, f64); 8] = [
+            // Results Excel returns for these formulas.
+            ("ROUNDDOWN", fn_rounddown, 32.05 - 2.05, -1.0, 30.0),
+            ("TRUNC", fn_trunc, 32.05 - 2.05, 0.0, 30.0),
+            ("ROUNDDOWN", fn_rounddown, -(32.05 - 2.05), -1.0, -30.0),
+            ("ROUND", fn_round, 16.06 - 1.06, -1.0, 20.0),
+            ("ROUND", fn_round, 1.005, 2.0, 1.01),
+            ("ROUNDUP", fn_roundup, 0.1 + 0.2, 1.0, 0.3),
+            // Differences within 15 significant digits are real and still round down.
+            ("ROUNDDOWN", fn_rounddown, 29.999999999999, -1.0, 20.0),
+            ("ROUNDDOWN", fn_rounddown, 2.99999999999999, 0.0, 2.0),
+        ];
+        for (name, function, number, digits, expected) in cases {
+            let actual = function(
+                &[FormulaValue::Number(number), FormulaValue::Number(digits)],
+                &ctx,
+            )
+            .unwrap();
+            assert_eq!(
+                actual,
+                FormulaValue::Number(expected),
+                "{name}({number}, {digits})"
+            );
+        }
     }
 
     #[test]
