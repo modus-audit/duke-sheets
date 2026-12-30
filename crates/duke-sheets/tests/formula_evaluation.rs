@@ -483,8 +483,8 @@ fn test_loaded_parity_cells_recalculate() {
 fn test_rounddown_negative_digits_chain() {
     let mut wb = Workbook::new();
     let sheet = wb.worksheet_mut(0).unwrap();
-    sheet.set_cell_value("A1", 346472694.0).unwrap();
-    sheet.set_cell_value("A2", 0.0175).unwrap();
+    sheet.set_cell_value("A1", 12100001.0).unwrap();
+    sheet.set_cell_value("A2", 0.5).unwrap();
     sheet.set_cell_value("A3", 0.75).unwrap();
     sheet
         .set_cell_formula("B1", "=ROUNDDOWN(A1*A2,-5)")

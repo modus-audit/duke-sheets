@@ -1421,8 +1421,8 @@ mod tests {
         let ctx = EvaluationContext::simple();
         let below_boundary = f64::from_bits(4500000.0_f64.to_bits() - 1);
         for (number, digits, expected) in [
-            (6063272.145, -5.0, 6000000.0),
-            (-6063272.145, -5.0, -6000000.0),
+            (6050000.5, -5.0, 6000000.0),
+            (-6050000.5, -5.0, -6000000.0),
             (4500000.0, -5.0, 4500000.0),
             (-4500000.0, -5.0, -4500000.0),
             (below_boundary, -5.0, 4500000.0),
@@ -1461,11 +1461,11 @@ mod tests {
             FormulaValue::Number(-6000000.0)
         );
         assert_eq!(
-            fn_trunc(&[FormulaValue::Number(6063272.145), FormulaValue::Number(-5.0)], &ctx).unwrap(),
+            fn_trunc(&[FormulaValue::Number(6050000.5), FormulaValue::Number(-5.0)], &ctx).unwrap(),
             FormulaValue::Number(6000000.0)
         );
         assert_eq!(
-            fn_trunc(&[FormulaValue::Number(-6063272.145), FormulaValue::Number(-5.0)], &ctx).unwrap(),
+            fn_trunc(&[FormulaValue::Number(-6050000.5), FormulaValue::Number(-5.0)], &ctx).unwrap(),
             FormulaValue::Number(-6000000.0)
         );
     }

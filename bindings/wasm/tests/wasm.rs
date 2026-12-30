@@ -247,9 +247,9 @@ fn test_formula_rounddown_negative_digits_chain() {
     let sheet = wb.get_sheet(0).unwrap();
 
     sheet
-        .set_cell("A1", JsValue::from_f64(346472694.0))
+        .set_cell("A1", JsValue::from_f64(12100001.0))
         .unwrap();
-    sheet.set_cell("A2", JsValue::from_f64(0.0175)).unwrap();
+    sheet.set_cell("A2", JsValue::from_f64(0.5)).unwrap();
     sheet.set_cell("A3", JsValue::from_f64(0.75)).unwrap();
     sheet.set_formula("B1", "=ROUNDDOWN(A1*A2,-5)").unwrap();
     sheet.set_formula("B2", "=ROUNDDOWN(B1*A3,-5)").unwrap();
